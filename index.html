@@ -76,6 +76,39 @@
             var done = false;
             var timer = null;
 
+            // Проверяем оболочку до открытия сохранённой HTML-копии.
+            var installed = /\bStgauNavApp\/([\d.]+)/.exec(navigator.userAgent);
+            var version = installed && installed[1];
+            if (!version && window.StgauApp) {
+                try { version = String(window.StgauApp.version()); } catch (err) { version = '1.0'; }
+            }
+            if (version) {
+                var compareVersions = function (a, b) {
+                    var x = a.split('.').map(Number), y = b.split('.').map(Number);
+                    for (var i = 0; i < Math.max(x.length, y.length); i++) {
+                        var diff = (x[i] || 0) - (y[i] || 0);
+                        if (diff) return diff;
+                    }
+                    return 0;
+                };
+                var minimum = '2.6';
+                try {
+                    var cachedMin = localStorage.getItem('stgau-android-min-version');
+                    if (/^\d+(?:\.\d+){0,3}$/.test(cachedMin) && compareVersions(cachedMin, minimum) > 0) minimum = cachedMin;
+                } catch (err) { /* используем минимум из сборки */ }
+                if (compareVersions(version, minimum) < 0) {
+                    document.querySelector('.spinner').hidden = true;
+                    document.querySelector('.boot h1').textContent = 'Обновите Навигатор';
+                    note.textContent = 'Для продолжения нужна версия ' + minimum + ' или новее. Установите обновление поверх текущей версии.';
+                    document.getElementById('offerTitle').hidden = true;
+                    document.getElementById('later').hidden = true;
+                    alt.textContent = 'Скачать обновление';
+                    alt.onclick = function () { location.href = 'https://github.com/gl0kkii/stgau-navigator/raw/main/stgau-navigator.apk'; };
+                    offer.className = 'offer show';
+                    return;
+                }
+            }
+
             // Настоящий навигатор, а не страница ошибки или оборванная загрузка
             function looksOk(text) {
                 return !!text && text.length > 20000 && text.indexOf('Навигатор СтГАУ') > -1 && text.indexOf('id="plusCard"') > -1 && /<\/html>\s*$/.test(text);
