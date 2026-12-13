@@ -11,7 +11,7 @@
    Чтобы принудительно обновить кэш у всех — поменяйте номер версии.
    ===================================================================== */
 
-const CACHE = 'stgau-nav-v10';
+const CACHE = 'stgau-nav-v11';
 const PAGE = './index.html';   // запускатор (лёгкий)
 const APP = './app.html';      // сам навигатор
 const NETWORK_TIMEOUT = 3500;
@@ -26,7 +26,12 @@ async function clean(res) {
 self.addEventListener('install', (event) => {
     event.waitUntil((async () => {
         const cache = await caches.open(CACHE);
-        await Promise.all(['./', PAGE, APP, './watermark.png', './intro.mp4'].map(async (url) => {
+        const icons = [
+            './manifest.webmanifest', './favicon.ico', './favicon-16.png', './favicon-32.png',
+            './apple-touch-icon.png', './icon-180.png', './icon-192.png', './icon-512.png',
+            './icon-maskable-192.png', './icon-maskable-512.png', './android-icon.png'
+        ];
+        await Promise.all(['./', PAGE, APP, './watermark.png', './intro.mp4', ...icons].map(async (url) => {
             const res = await fetch(url, { cache: 'no-cache' });
             if (res.ok) await cache.put(url, await clean(res));
         }));
