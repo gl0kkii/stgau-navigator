@@ -11,7 +11,7 @@
    Чтобы принудительно обновить кэш у всех — поменяйте номер версии.
    ===================================================================== */
 
-const CACHE = 'stgau-nav-v11';
+const CACHE = 'stgau-nav-v16';
 const PAGE = './index.html';   // запускатор (лёгкий)
 const APP = './app.html';      // сам навигатор
 const NETWORK_TIMEOUT = 3500;
@@ -27,14 +27,23 @@ self.addEventListener('install', (event) => {
     event.waitUntil((async () => {
         const cache = await caches.open(CACHE);
         const icons = [
-            './manifest.webmanifest', './favicon.ico', './favicon-16.png', './favicon-32.png',
-            './apple-touch-icon.png', './icon-180.png', './icon-192.png', './icon-512.png',
-            './icon-maskable-192.png', './icon-maskable-512.png', './android-icon.png'
+            './manifest.webmanifest', './icon-180.png', './favicon-48.png',
+            './favicon.ico?v=3.0', './favicon-16.png?v=3.0', './favicon-32.png?v=3.0',
+            './apple-touch-icon.png?v=3.0', './icon-192.png?v=3.0-2', './icon-512.png?v=3.0-2',
+            './icon-maskable-192.png?v=3.0-2', './icon-maskable-512.png?v=3.0-2', './android-icon.png?v=3.0-2'
         ];
-        await Promise.all(['./', PAGE, APP, './watermark.png', './intro.mp4', ...icons].map(async (url) => {
-            const res = await fetch(url, { cache: 'no-cache' });
-            if (res.ok) await cache.put(url, await clean(res));
-        }));
+        const store = async (url, signal) => {
+            const res = await fetch(url, { cache: 'no-cache', signal });
+            if (!res.ok) throw new Error('Не удалось обновить ' + url);
+            await cache.put(url, await clean(res));
+        };
+        // Не вытесняем исправную версию без обеих страниц.
+        await Promise.all([store(PAGE), store(APP)]);
+        // Один лимит на всю необязательную часть, включая чтение тела ответа в cache.put.
+        const controller = new AbortController();
+        const optional = ['./', './watermark.png', './intro-glow.mp4', './qr.js', ...icons];
+        const downloads = optional.map(url => store(url, controller.signal));
+        await withTimeout(Promise.allSettled(downloads)).catch(() => controller.abort());
         await self.skipWaiting();
     })());
 });
@@ -42,7 +51,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
     event.waitUntil(
         caches.keys()
-            .then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
+            .then(keys => Promise.all(keys.filter(k => /^stgau-nav-v\d+$/.test(k) && k !== CACHE).map(k => caches.delete(k))))
             .then(() => self.clients.claim())
     );
 });

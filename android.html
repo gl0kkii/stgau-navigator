@@ -3,12 +3,12 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <link rel="icon" href="favicon.ico" sizes="16x16 32x32 48x48">
-    <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
-    <link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png">
-    <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+    <link rel="icon" href="favicon.ico?v=3.0" sizes="16x16 32x32 48x48">
+    <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=3.0">
+    <link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png?v=3.0">
+    <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=3.0">
     <title>Навигатор СтГАУ для Android</title>
-    <meta name="description" content="Приложение «Навигатор СтГАУ» для Android: кабинеты, этажи в 3D, расписание и виджет со следующей парой.">
+    <meta name="description" content="Приложение «Навигатор СтГАУ» для Android: поиск аудиторий, задачи, расписание и виджеты.">
     <meta name="theme-color" content="#090909">
     <style>
         :root { color-scheme: dark; }
@@ -37,7 +37,7 @@
         ul, ol { margin: 0; padding-left: 20px; }
         li { margin: 6px 0; color: rgba(235, 235, 235, 0.85); }
         li b { color: #fff; }
-        .hash { font: 11px/1.4 ui-monospace, Menlo, monospace; word-break: break-all; color: rgba(235, 235, 235, 0.45); }
+        .hash { font: 11px/1.4 ui-monospace, Menlo, monospace; word-break: break-all; color: rgba(235, 235, 235, 0.72); }
         .ios { display: none; }
         .is-ios .ios { display: block; }
         .is-ios .android-only { display: none; }
@@ -47,29 +47,29 @@
 <body>
 <main>
     <div class="head">
-        <img src="android-icon.png" alt="">
+        <img src="android-icon.png?v=3.0-2" alt="">
         <div>
             <h1>Навигатор СтГАУ</h1>
-            <div class="meta">Android 7.0 и новее · версия 2.8 · 0,5 МБ</div>
+            <div class="meta">Android 7.0 и новее · версия 3.0 · 0,74 МБ</div>
         </div>
     </div>
 
     <div class="card ios">
         <h2>У тебя iPhone</h2>
-        <p style="margin: 0;">Приложение пока только для Android. На iPhone навигатор открывается в Telegram: <a href="https://t.me/stgau_navigation_bot">@stgau_navigation_bot</a> → кнопка «Навигатор».</p>
+        <p style="margin: 0;">Открой <a href="./">веб-версию</a> в Safari. Чтобы добавить значок, нажми «Поделиться» → «На экран „Домой“».</p>
     </div>
 
     <div class="android-only">
-        <a class="btn" href="stgau-navigator.apk" download="stgau-navigator.apk">
+        <a class="btn" href="stgau-navigator.apk?v=3.0" download="stgau-navigator.apk">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19.5h14"/></svg>
-            Скачать приложение
+            Скачать APK 3.0
         </a>
-        <p class="note">Скоро — в RuStore. Это тот же файл, что уходит в магазин.</p>
+        <p class="note">Если навигатор уже установлен, обнови его поверх прежней версии.</p>
 
         <div class="card">
             <h2>Как установить</h2>
             <ol>
-                <li>Нажми <b>«Скачать приложение»</b>. Если ты в Telegram — сначала <b>⋮ → «Открыть в браузере»</b>.</li>
+                <li>Нажми <b>«Скачать APK 3.0»</b>. Если ты в Telegram — сначала <b>⋮ → «Открыть в браузере»</b>.</li>
                 <li>Открой скачанный файл <b>stgau-navigator.apk</b> (из уведомления или «Загрузок»).</li>
                 <li>Телефон спросит про <b>установку из неизвестных источников</b> — разреши для браузера. Так Android спрашивает про любое приложение не из магазина.</li>
                 <li>Нажми <b>«Установить»</b>, потом «Открыть».</li>
@@ -78,22 +78,20 @@
     </div>
 
     <div class="card">
-        <h2>Что умеет</h2>
+        <h2>Что нового в 3.0</h2>
         <ul>
-            <li><b>Любой кабинет</b> — корпус, этаж в 3D и пеший маршрут</li>
-            <li><b>Виджет «Следующая пара»</b> на рабочем столе</li>
-            <li><b>Уведомления о парах</b> за 15 минут — включаются в окне «Студент+»</li>
-            <li><b>Ярлыки</b>: долгое нажатие на иконку — поиск, расписание, свободные аудитории</li>
-            <li><b>Расписание группы</b>, преподаватели, свободные аудитории, экзамены</li>
-            <li><b>Сообщит о новой версии</b> — обновление в одно касание</li>
-            <li><b>Работает без интернета</b> — кабинеты и маршруты всегда с тобой</li>
-            <li>Вход через Telegram — Студент+ и избранное как в боте</li>
+            <li><b>План дня.</b> На главном экране видны ближайшая пара, кабинет и перерывы.</li>
+            <li><b>Мои задачи.</b> Записывай дела и выбирай быстрые действия для главного экрана.</li>
+            <li><b>Расписание.</b> Выбирай день в календаре и делись занятиями без личных заметок.</li>
+            <li><b>Поиск.</b> Навигатор понимает опечатки и запросы в другой раскладке.</li>
+            <li><b>Obsidian Glass.</b> В обеих темах блики реагируют на наклон телефона. Настройка доступна на поддерживаемых устройствах в разделе «Плюс» → «Оформление».</li>
+            <li><b>Виджеты Android.</b> Добавь на рабочий стол «Пары сегодня», «Следующую пару» или «Быстрый доступ».</li>
         </ul>
     </div>
 
     <div class="card">
         <h2>Проверка файла</h2>
-        <p class="hash" style="margin: 0;">SHA-256: f3f79bfb3ee4ced0a5777f49a5f4a8a9912c213f0269328ae2842e53b128080b</p>
+        <p class="hash" style="margin: 0;">SHA-256: c7f66e37fa19878be7c15f6b83ccf6c766fb12f405bfe0bdb5181eb68205d146</p>
     </div>
 
     <p class="note"><a href="./">Открыть навигатор в браузере</a> · <a href="privacy.html">Конфиденциальность</a></p>
