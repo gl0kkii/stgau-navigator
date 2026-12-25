@@ -2,7 +2,7 @@
 const { test, expect } = require('@playwright/test');
 
 // Внешние запросы (Telegram SDK, API) режем: тест не зависит от сети.
-async function open(page, path = 'app.html') {
+async function open(page, path = 'app-web.html') {
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   if (!process.env.BASE_URL) await page.route(/^https?:\/\/(?!localhost)/, r => r.abort());
@@ -11,7 +11,7 @@ async function open(page, path = 'app.html') {
   return errors;
 }
 
-for (const path of ['app.html', 'beta.html', 'app-classic.html', 'index.html']) {
+for (const path of ['app-web.html', 'app.html', 'beta.html', 'app-classic.html', 'index.html']) {
   test(`${path}: грузится без JS-ошибок`, async ({ page }) => {
     const errors = await open(page, path);
     await page.waitForTimeout(1200);

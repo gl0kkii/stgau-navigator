@@ -3,7 +3,7 @@
    ---------------------------------------------------------------------
    После первого открытия сайт целиком сохраняется на телефоне и потом
    открывается без интернета: кабинеты, этажи, маршруты, столовые.
-   Страница: если копия уже есть, показываем её мгновенно и тихо проверяем сервер.
+   Страница: даём серверу полторы секунды, потом открываем копию, если она есть.
    Нашлась новая версия — страница сама перезагрузится, пока её ещё не трогали.
    При самом первом открытии ждём сеть.
    Запросы к серверу Студент+ (workers.dev) не трогаем — их данные
@@ -11,10 +11,47 @@
    Чтобы принудительно обновить кэш у всех — поменяйте номер версии.
    ===================================================================== */
 
-const CACHE = 'stgau-nav-v16';
+const CACHE = 'stgau-nav-v18';
 const PAGE = './index.html';   // запускатор (лёгкий)
-const APP = './app.html';      // сам навигатор
+const APP = './app-web.html';      // сам навигатор
+const LEGACY = './app.html';
+const CLASSIC = './app-classic.html';
 const NETWORK_TIMEOUT = 3500;
+const ROOT = new URL('./', self.location.href);
+const ASSETS = new Set([
+    './watermark.png', './intro-glow.mp4', './qr.js',
+    './manifest.webmanifest', './icon-180.png', './favicon-48.png',
+    './favicon.ico?v=3.0', './favicon-16.png?v=3.0', './favicon-32.png?v=3.0',
+    './apple-touch-icon.png?v=3.0', './icon-192.png?v=3.0-2', './icon-512.png?v=3.0-2',
+    './icon-maskable-192.png?v=3.0-2', './icon-maskable-512.png?v=3.0-2', './android-icon.png?v=3.0-2'
+]);
+
+// Сайт и зеркало могут занимать только один каталог на общем домене.
+// Страницы имеют фиксированный ключ. Параметры запуска в CacheStorage не записываем.
+function resource(url) {
+    if (url.origin !== ROOT.origin || !url.pathname.startsWith(ROOT.pathname)) return null;
+    const file = url.pathname.slice(ROOT.pathname.length);
+    if (file === '' || file === 'index.html' || file === 'index') return PAGE;
+    if (file === 'app-web.html' || file === 'app-web') return APP;
+    if (file === 'app.html' || file === 'app') return LEGACY;
+    if (file === 'app-classic.html' || file === 'app-classic') return CLASSIC;
+    const asset = './' + file + url.search;
+    return ASSETS.has(asset) ? asset : null;
+}
+
+function mayStore(res) {
+    return !/\b(?:no-store|private)\b/i.test(res.headers.get('Cache-Control') || '');
+}
+
+async function download(key, signal) {
+    const res = await fetch(key, { cache: 'no-cache', mode: 'same-origin', signal });
+    if (res.status !== 200 || !res.url || resource(new URL(res.url)) !== key ||
+        (!ASSETS.has(key) && !/^text\/html(?:\s*;|$)/i.test(res.headers.get('Content-Type') || ''))) {
+        throw new Error('Не удалось проверить ' + key);
+    }
+    return clean(res);
+}
+
 
 // Cloudflare Pages укорачивает адреса (index.html → /, app.html → /app) перенаправлением.
 // Ответ «после перенаправления» браузер не даёт показывать как страницу — поэтому храним его копию без этой пометки.
@@ -26,23 +63,16 @@ async function clean(res) {
 self.addEventListener('install', (event) => {
     event.waitUntil((async () => {
         const cache = await caches.open(CACHE);
-        const icons = [
-            './manifest.webmanifest', './icon-180.png', './favicon-48.png',
-            './favicon.ico?v=3.0', './favicon-16.png?v=3.0', './favicon-32.png?v=3.0',
-            './apple-touch-icon.png?v=3.0', './icon-192.png?v=3.0-2', './icon-512.png?v=3.0-2',
-            './icon-maskable-192.png?v=3.0-2', './icon-maskable-512.png?v=3.0-2', './android-icon.png?v=3.0-2'
-        ];
         const store = async (url, signal) => {
-            const res = await fetch(url, { cache: 'no-cache', signal });
-            if (!res.ok) throw new Error('Не удалось обновить ' + url);
-            await cache.put(url, await clean(res));
+            const res = await download(url, signal);
+            if (!mayStore(res)) throw new Error('Сервер запретил сохранить ' + url);
+            await cache.put(url, res);
         };
         // Не вытесняем исправную версию без обеих страниц.
         await Promise.all([store(PAGE), store(APP)]);
         // Один лимит на всю необязательную часть, включая чтение тела ответа в cache.put.
         const controller = new AbortController();
-        const optional = ['./', './watermark.png', './intro-glow.mp4', './qr.js', ...icons];
-        const downloads = optional.map(url => store(url, controller.signal));
+        const downloads = [LEGACY, CLASSIC, ...ASSETS].map(url => store(url, controller.signal));
         await withTimeout(Promise.allSettled(downloads)).catch(() => controller.abort());
         await self.skipWaiting();
     })());
@@ -67,66 +97,40 @@ function withTimeout(promise) {
     });
 }
 
-// key — под каким именем храним копию: запускатор или навигатор
-async function networkFirst(request, key) {
-    const cache = await caches.open(CACHE);
-    // no-cache: браузер переспрашивает сервер, а не берёт свою 10-минутную копию
-    const network = fetch(request.url, { cache: 'no-cache', credentials: 'same-origin' })
-        .then(clean)
-        .then(res => { if (res.ok) cache.put(key, res.clone()); return res; });
-    // Копия уже есть: даём серверу 1,5 с прислать свежую версию (обычно это короткий ответ «не изменилось»),
-    // не успел — открываем копию, а когда сеть ответит и там новее — сообщаем странице
-    const ready = await clean((await cache.match(key)) || (key === PAGE && await cache.match('./')));
-    if (ready) {
-        const fresh = await Promise.race([network.then(r => (r.ok ? r : null), () => null), new Promise(r => setTimeout(() => r(null), 1500))]);
-        if (fresh) return fresh;
-        const old = ready.clone();
-        network.then(async (res) => {
-            if (!res.ok || key !== APP) return;
-            const [a, b] = await Promise.all([old.text(), res.clone().text()]);
-            if (a === b) return;
-            const clients = await self.clients.matchAll({ includeUncontrolled: true, type: 'window' });
-            clients.forEach(c => c.postMessage({ type: 'stgau-updated' }));
-        }).catch(() => {});
-        return ready;
-    }
-    try {
-        return await withTimeout(network);
-    } catch (err) {
-        const saved = await clean((await cache.match(key)) || (key === PAGE && await cache.match('./')));
-        if (saved) return saved;
-        // Сохранённой копии ещё нет — ждём сеть сколько потребуется, не обрываем медленную загрузку
-        return network.catch(() => Response.error());
-    }
-}
+// Запись и сверка продолжаются и после возврата сохранённой копии.
+function serve(event, key) {
+    const cache = caches.open(CACHE);
+    const saved = cache.then(c => c.match(key));
+    const network = download(key);
+    let before;
+    event.waitUntil(network.then(async res => {
+        if (!mayStore(res)) return;
+        const copy = res.clone();
+        await (await cache).put(key, copy);
+        if (!before) return;
+        const [a, b] = await Promise.all([before.text(), res.clone().text()]);
+        if (a === b) return;
+        const clients = await self.clients.matchAll({ type: 'window' });
+        clients.forEach(c => c.postMessage({ type: 'stgau-updated' }));
+    }).catch(() => { /* Нет сети или места в кэше. */ }));
 
-// Остальное (скрипт Telegram, картинки): отдаём из кэша сразу и тихо обновляем
-async function assetRequest(event) {
-    const cache = await caches.open(CACHE);
-    const cached = await cache.match(event.request);
-    const update = fetch(event.request)
-        .then(res => { if (res.ok || res.type === 'opaque') cache.put(event.request, res.clone()); return res; })
-        .catch(() => cached || Response.error());
-    if (cached) { event.waitUntil(update); return cached; }
-    return update;
+    return saved.then(async ready => {
+        if (!ready) return network.catch(() => Response.error());
+        if (!ASSETS.has(key)) {
+            const fresh = await Promise.race([
+                network.catch(() => null),
+                new Promise(resolve => setTimeout(() => resolve(null), 1500))
+            ]);
+            if (fresh) return fresh;
+            if (key !== PAGE) before = ready.clone();
+        }
+        return ready;
+    });
 }
 
 self.addEventListener('fetch', (event) => {
     const request = event.request;
-    if (request.method !== 'GET') return;
-    const url = new URL(request.url);
-    if (url.pathname.startsWith('/api/')) return;   // запросы к серверу Студент+ — мимо кэша
-    if (request.headers.has('range')) return;       // видео кусками (Range) кэш не отдаёт; заставка качает видео целиком через fetch
-
-    if (request.mode === 'navigate') {
-        // Перехватываем только запускатор и навигатор. Политика, страница Android и APK идут напрямую,
-        // иначе их ответ попадёт в кэш запускатора и подменит следующую открытую страницу.
-        const file = url.pathname.split('/').pop();
-        if (file === 'app.html') event.respondWith(networkFirst(request, APP));
-        else if (file === '' || file === 'index.html') event.respondWith(networkFirst(request, PAGE));
-    } else if (url.origin === self.location.origin && url.pathname.endsWith('app.html')) {
-        event.respondWith(networkFirst(request, APP));
-    } else if (url.origin === self.location.origin || url.hostname === 'telegram.org') {
-        event.respondWith(assetRequest(event));
-    }
+    if (request.method !== 'GET' || request.headers.has('range') || request.headers.has('authorization')) return;
+    const key = resource(new URL(request.url));
+    if (key) event.respondWith(serve(event, key));
 });

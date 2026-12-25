@@ -2,6 +2,8 @@
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
+    <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'none'; frame-src 'none'">
+    <meta name="referrer" content="strict-origin-when-cross-origin">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>Навигатор СтГАУ</title>
     <link rel="manifest" href="manifest.webmanifest">
@@ -17,7 +19,7 @@
     <!--
         ЗАПУСКАТОР (публикуется как index.html).
         Весит пару килобайт, поэтому открывается мгновенно даже на плохом интернете.
-        Сам навигатор лежит в app.html: запускатор скачивает его и показывает на этой же странице.
+        Веб-версия лежит в app-web.html: запускатор скачивает его и показывает на этой же странице.
         Если за 10 секунд навигатор не загрузился — предлагаем «Подключить зеркало»
         (с GitHub на зеркало Cloudflare и наоборот). Переход только по нажатию.
         Ссылки вида #room=… и данные Telegram при переходе сохраняются.
@@ -60,12 +62,16 @@
             var MAIN = 'https://gl0kkii.github.io/stgau-navigator/';
             var MIRROR = 'https://stgau-bot.vkyyfwr6w6.workers.dev/app/';
             var TIMEOUT = 10000;
-            var COPY_KEY = 'stgau-app-copy';               // метка внутри навигатора: по ней проверяем, что копия целая
-            // Приложение Android до 2.0 (в User-Agent «StgauNavApp/1.x») получает прежний дизайн — новый
-            // приходит вместе с обновлением 2.0. Копия для него хранится отдельно, чтобы версии не смешивались.
-            var CLASSIC = /StgauNavApp\/1\./.test(navigator.userAgent);
-            var APP = CLASSIC ? 'app-classic.html' : 'app.html';
-            var STORE = CLASSIC ? 'stgau-app-copy-classic' : COPY_KEY;
+            var COPY_KEY = 'stgau-app-copy';
+            var installed = /\bStgauNavApp\/([\d.]+)/.exec(navigator.userAgent);
+            var version = installed && installed[1];
+            if (!version && window.StgauApp) {
+                try { version = String(window.StgauApp.version()); } catch (err) { version = '1.0'; }
+            }
+            // В старых APK зафиксирован их интерфейс. У сайта отдельный файл и ключ кеша.
+            var classic = /^1\./.test(version || '');
+            var APP = !version ? 'app-web.html' : classic ? 'app-classic.html' : 'app.html';
+            var STORE = !version ? COPY_KEY + '-web' : classic ? COPY_KEY + '-classic' : COPY_KEY;
             var COPY_AT_KEY = STORE + '-at';               // когда копию последний раз сверяли с сервером
             var COPY_TRIES_KEY = STORE + '-tries';         // сколько запусков подряд копия «не завелась»
             var COPY_MAX_AGE = 14 * 86400000;
@@ -79,11 +85,6 @@
             var timer = null;
 
             // Проверяем оболочку до открытия сохранённой HTML-копии.
-            var installed = /\bStgauNavApp\/([\d.]+)/.exec(navigator.userAgent);
-            var version = installed && installed[1];
-            if (!version && window.StgauApp) {
-                try { version = String(window.StgauApp.version()); } catch (err) { version = '1.0'; }
-            }
             if (version) {
                 var compareVersions = function (a, b) {
                     var x = a.split('.').map(Number), y = b.split('.').map(Number);
@@ -114,6 +115,25 @@
             // Настоящий навигатор, а не страница ошибки или оборванная загрузка
             function looksOk(text) {
                 return !!text && text.length > 20000 && text.indexOf('Навигатор СтГАУ') > -1 && text.indexOf('id="plusCard"') > -1 && /<\/html>\s*$/.test(text);
+            }
+
+            // Проверяем конечный адрес до чтения HTML. Pages может убирать расширение .html.
+            var expected = document.createElement('a');
+            expected.href = APP;
+            function fromApp(url, type) {
+                if (!url || !/^text\/html(?:\s*;|$)/i.test(type || '')) return false;
+                var target = document.createElement('a');
+                target.href = url;
+                return target.protocol === expected.protocol && target.host === expected.host &&
+                    (target.pathname === expected.pathname || target.pathname === expected.pathname.slice(0, -5));
+            }
+            function fetchApp() {
+                return fetch(APP, { cache: 'no-cache', mode: 'same-origin' }).then(function (res) {
+                    if (res.status !== 200 || !fromApp(res.url, res.headers.get('Content-Type'))) {
+                        throw new Error('Не удалось проверить страницу навигатора');
+                    }
+                    return res.text();
+                });
             }
 
             // Показываем навигатор на этой же странице: адрес и hash не меняются
@@ -149,7 +169,7 @@
                     var copy = localStorage.getItem(STORE);
                     var age = Date.now() - (Number(localStorage.getItem(COPY_AT_KEY)) || 0);
                     var tries = Number(localStorage.getItem(COPY_TRIES_KEY)) || 0;
-                    if (usable(copy) && age < COPY_MAX_AGE && tries < 2) {
+                    if (usable(copy) && age >= 0 && age < COPY_MAX_AGE && tries >= 0 && tries < 2) {
                         localStorage.setItem(COPY_TRIES_KEY, String(tries + 1));
                         // Заменять страницу можно только когда браузер дочитал её до конца: пока она читается,
                         // document.open() не срабатывает, и навигатор дописался бы ПОД экран загрузки
@@ -163,18 +183,16 @@
                             var settled = false;
                             var fallback = setTimeout(function () { if (!settled) { settled = true; whenReady(showCopy); } }, 1500);
                             var useCopy = function () { if (!settled) { settled = true; clearTimeout(fallback); whenReady(showCopy); } };
-                            fetch(APP, { cache: 'no-cache' }).then(function (res) {
-                                return res.text().then(function (text) {
-                                    if (settled) return;
-                                    if (res.status !== 200 || !usable(text)) return useCopy();
-                                    settled = true; clearTimeout(fallback);
-                                    try {
-                                        if (text !== copy) localStorage.setItem(STORE, text);
-                                        localStorage.setItem(COPY_AT_KEY, String(Date.now()));
-                                        localStorage.setItem(COPY_TRIES_KEY, '0');
-                                    } catch (err) { /* нет места — всё равно показываем свежую */ }
-                                    whenReady(function () { show(text); });
-                                });
+                            fetchApp().then(function (text) {
+                                if (settled) return;
+                                if (!usable(text)) return useCopy();
+                                settled = true; clearTimeout(fallback);
+                                try {
+                                    if (text !== copy) localStorage.setItem(STORE, text);
+                                    localStorage.setItem(COPY_AT_KEY, String(Date.now()));
+                                    localStorage.setItem(COPY_TRIES_KEY, '0');
+                                } catch (err) { /* нет места — всё равно показываем свежую */ }
+                                whenReady(function () { show(text); });
                             }).catch(useCopy);
                             return;
                         }
@@ -237,7 +255,10 @@
             function loadOldWay() {
                 var xhr = new XMLHttpRequest();
                 xhr.open('GET', APP + '?v=' + Date.now(), true);
-                xhr.onload = function () { onText(xhr.status, xhr.responseText); };
+                xhr.onload = function () {
+                    if (!fromApp(xhr.responseURL, xhr.getResponseHeader('Content-Type'))) return onFail();
+                    onText(xhr.status, xhr.responseText);
+                };
                 xhr.onerror = onFail;
                 xhr.send();
             }
@@ -247,8 +268,8 @@
             var canRevalidate = false;
             try { canRevalidate = typeof fetch === 'function' && typeof Request === 'function' && 'cache' in Request.prototype; } catch (err) { /* старый браузер */ }
             if (!canRevalidate) return loadOldWay();
-            fetch(APP, { cache: 'no-cache' })
-                .then(function (res) { return res.text().then(function (text) { onText(res.status, text); }); })
+            fetchApp()
+                .then(function (text) { onText(200, text); })
                 .catch(function () { if (!done) loadOldWay(); });
         })();
     </script>
