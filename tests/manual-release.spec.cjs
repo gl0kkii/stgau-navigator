@@ -22,7 +22,7 @@ for (const version of ['2.6','2.7','2.8','3.0','web']) {
         await page.route('**/*', route => {
             const url = new URL(route.request().url());
             if (url.pathname === '/api/app-version') return route.fulfill({ json:{
-                version:'3.1',minVersion:'2.6',notes:'Плавнее анимации', url:'https://github.com/gl0kkii/stgau-navigator/raw/main/stgau-navigator.apk'
+                version:'3.2',minVersion:'2.6',notes:'Плавнее анимации', url:'https://github.com/gl0kkii/stgau-navigator/raw/main/stgau-navigator.apk'
             } });
             if (url.pathname.endsWith('.apk')) checkout.push(url.pathname);
             if (url.origin !== base.origin) return route.abort();
